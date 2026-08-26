@@ -239,9 +239,9 @@ rust-server/
 ### Phase 1: Foundation & Core Infrastructure (~1 week)
 **Goal**: Project setup, configuration, basic API skeleton
 
-- [ ] Initialize Rust project with Cargo (`cargo init`)
-- [ ] Set up `Cargo.toml` dependencies (actix-web, tokio, cpal, serde)
-- [ ] Implement configuration system (TOML parsing)
+- [X] Initialize Rust project with Cargo (`cargo init`)
+- [X] Set up `Cargo.toml` dependencies (actix-web, tokio, cpal, serde)
+- [X] Implement configuration system (TOML parsing)
 - [ ] Create directory structure and module organization
 - [ ] Set up error handling conventions
 - [ ] Configure SQLite database schema (users, media metadata)
