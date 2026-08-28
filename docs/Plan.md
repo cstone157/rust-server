@@ -164,72 +164,69 @@ A media playback server built in Rust with a web-based frontend for selecting an
 rust-server/
 ├── Cargo.toml
 ├── config/
-│   └── config.example.toml
-├── server/
+│   └── config.toml                  # Production configuration file
+├── rust-server/
 │   ├── Cargo.toml
 │   ├── src/
-│   │   ├── main.rs              # Entry point, CLI/config loading
-│   │   ├── config.rs            # Configuration parsing
+│   │   ├── main.rs                  # Entry point, CLI/config loading
+│   │   ├── config.rs                # Configuration parsing
+│   │   ├── error.rs                 # Error types & handlers
 │   │   ├── auth/
-│   │   │   ├── mod.rs           # Auth module entry
-│   │   │   ├── totp.rs          # TOTP generation & verification
-│   │   │   ├── jwt.rs           # JWT token management
-│   │   │   └── users.db         # SQLite user store
+│   │   │   ├── mod.rs               # Auth module entry
+│   │   │   ├── totp.rs              # TOTP generation & verification state
+│   │   │   └── jwt.rs               # JWT token management state
 │   │   ├── media/
-│   │   │   ├── mod.rs           # Media module entry
-│   │   │   ├── scanner.rs       # Directory scanning & metadata extraction
-│   │   │   ├── models.rs        # Media item, playlist structs
-│   │   │   └── database.rs      # SQLite metadata caching
+│   │   │   ├── mod.rs               # Media module entry
+│   │   │   ├── scanner.rs           # Directory scanning & metadata extraction
+│   │   │   ├── models.rs            # Media item, playlist structs
+│   │   │   └── database.rs          # SQLite metadata caching
 │   │   ├── playback/
-│   │   │   ├── mod.rs           # Playback module entry
-│   │   │   ├── engine.rs        # CPAL audio playback engine
-│   │   │   ├── device.rs        # Device enumeration & selection
-│   │   │   ├── queue.rs         # Queue management
-│   │   │   └── volume.rs        # Volume control
+│   │   │   ├── mod.rs               # Playback module entry
+│   │   │   ├── engine.rs            # CPAL audio playback engine state
+│   │   │   └── queue.rs             # Queue management
 │   │   ├── api/
-│   │   │   ├── mod.rs           # API routes
-│   │   │   ├── auth_routes.rs   # Login, verify endpoints
-│   │   │   ├── media_routes.rs  # Media library endpoints
-│   │   │   ├── playback_routes.rs # Playback control endpoints
-│   │   │   └── device_routes.rs # Device management endpoints
+│   │   │   ├── mod.rs               # API routes assembly
+│   │   │   ├── auth_routes.rs       # Login, verify endpoints (stubs)
+│   │   │   ├── media_routes.rs      # Media library endpoints (stubs)
+│   │   │   ├── playback_routes.rs   # Playback control endpoints (stubs)
+│   │   │   └── device_routes.rs     # Device management endpoints (stubs)
 │   │   ├── ws/
-│   │   │   ├── mod.rs           # WebSocket handler
-│   │   │   └── connection.rs    # WebSocket session management
-│   │   └── error.rs             # Error types & handlers
-│   └── templates/               # Optional: static files serving
-├── frontend/                    # React SPA (served by backend in production)
+│   │   │   ├── mod.rs               # WebSocket handler stub
+│   │   │   └── connection.rs        # WebSocket session state
+│   │   └── tests/                   # Integration test files
+├── frontend/                        # React SPA (served by backend in production)
 │   ├── package.json
 │   ├── vite.config.ts
 │   ├── tsconfig.json
 │   └── src/
-│       ├── main.tsx             # Entry point
-│       ├── App.tsx              # Root component
+│       ├── main.tsx                 # Entry point
+│       ├── App.tsx                  # Root component
 │       ├── auth/
-│       │   ├── Login.tsx        # Login screen
-│       │   └── Register.tsx     # Registration with QR
+│       │   ├── Login.tsx            # Login screen
+│       │   └── Register.tsx         # Registration with QR
 │       ├── media/
-│       │   ├── Library.tsx      # Media browser
-│       │   ├── Search.tsx       # Search component
-│       │   └── Queue.tsx        # Queue management
+│       │   ├── Library.tsx          # Media browser
+│       │   ├── Search.tsx           # Search component
+│       │   └── Queue.tsx            # Queue management
 │       ├── playback/
-│       │   ├── Player.tsx       # Now playing panel
-│       │   ├── Controls.tsx     # Transport controls
-│       │   └── VolumeSlider.tsx # Volume control
+│       │   ├── Player.tsx           # Now playing panel
+│       │   ├── Controls.tsx         # Transport controls
+│       │   └── VolumeSlider.tsx     # Volume control
 │       ├── devices/
-│       │   └── DeviceSelector.tsx # Audio device dropdown
+│       │   └── DeviceSelector.tsx   # Audio device dropdown
 │       ├── store/
-│       │   ├── authStore.ts     # Auth state
-│       │   └── playerStore.ts   # Player state & controls
+│       │   ├── authStore.ts         # Auth state
+│       │   └── playerStore.ts       # Player state & controls
 │       ├── api/
-│       │   └── client.ts        # Axios instance, interceptors
+│       │   └── client.ts            # Axios instance, interceptors
 │       └── ws/
-│           └── socket.ts        # WebSocket connection manager
-├── tests/                       # Integration tests
+│           └── socket.ts            # WebSocket connection manager
+├── tests/                           # Integration tests
 │   ├── auth_test.rs
 │   ├── media_test.rs
 │   └── playback_test.rs
 └── docs/
-    └── Plan.md                  # This file
+    └── Plan.md                      # This file
 ```
 
 ---
@@ -242,7 +239,7 @@ rust-server/
 - [X] Initialize Rust project with Cargo (`cargo init`)
 - [X] Set up `Cargo.toml` dependencies (actix-web, tokio, cpal, serde)
 - [X] Implement configuration system (TOML parsing)
-- [ ] Create directory structure and module organization
+- [X] Create directory structure and module organization
 - [ ] Set up error handling conventions
 - [ ] Configure SQLite database schema (users, media metadata)
 - [ ] Scaffold Actix-web server with basic route structure
