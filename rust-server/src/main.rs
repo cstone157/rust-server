@@ -1,4 +1,12 @@
+mod error;
 mod config;
+
+// Module organization (scaffolded for future implementation)
+mod auth;
+mod media;
+mod playback;
+mod api;
+mod ws;
 
 use tracing_subscriber::{
     EnvFilter,
