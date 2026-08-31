@@ -5,6 +5,7 @@
 
 mod engine;
 mod queue;
+pub mod routes;
 
 pub use engine::*;
 pub use queue::*;

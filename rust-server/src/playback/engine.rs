@@ -1,19 +1,18 @@
 //! Playback engine using CPAL for audio output.
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 
-/// Current playback state.
-#[derive(Debug, Clone, PartialEq)]
-pub enum PlaybackState {
-    Idle,
-    Playing,
-    Paused,
+/// Shared playback state (player + queue) passed to handlers.
+pub struct PlaybackState {
+    pub player: Mutex<Player>,
+    pub queue: Mutex<super::queue::PlaybackQueue>,
 }
 
 /// Manages the active audio track being played.
 pub struct Player {
     pub current_track: Option<PathBuf>,
-    pub state: PlaybackState,
+    pub state: PlayerState,
 }
 
 impl Player {
@@ -21,7 +20,17 @@ impl Player {
     pub fn new() -> Self {
         Self {
             current_track: None,
-            state: PlaybackState::Idle,
+            state: PlayerState::Idle,
+        }
+    }
+}
+
+impl PlaybackState {
+    /// Create new playback state with idle player and empty queue.
+    pub fn new() -> Self {
+        Self {
+            player: Mutex::new(Player::new()),
+            queue: Mutex::new(super::queue::PlaybackQueue::new()),
         }
     }
 }
