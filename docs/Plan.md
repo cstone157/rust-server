@@ -240,7 +240,7 @@ rust-server/
 - [X] Set up `Cargo.toml` dependencies (actix-web, tokio, cpal, serde)
 - [X] Implement configuration system (TOML parsing)
 - [X] Create directory structure and module organization
-- [ ] Set up error handling conventions
+- [X] Set up error handling conventions
 - [ ] Configure SQLite database schema (users, media metadata)
 - [ ] Scaffold Actix-web server with basic route structure
 
