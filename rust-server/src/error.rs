@@ -21,7 +21,7 @@ impl std::fmt::Display for ApiError {
 pub enum AppError {
     // ─── Configuration Errors ──────────────────────────────
     #[error("config: {0}")]
-    Config(#[from] crate::config::ConfigError),
+    Config(#[from] anyhow::Error),
 
     // ─── Authentication Errors ─────────────────────────────
     #[error("auth: invalid credentials")]

@@ -153,15 +153,18 @@ fn configure_app(cfg: &mut web::ServiceConfig) {
     // WebSocket endpoint
     cfg.service(
         web::resource("/ws/control")
-            .route(web::get().to(ws::handler::websocket_endpoint)),
+            .route(web::get().to(ws::websocket_endpoint)),
     );
 }
 
 /// ─── Main Entry Point ────────────────────────────────────
 #[actix_web::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> std::io::Result<()> {
     // Load configuration
-    let config = config::Config::load()?;
+    let config = config::Config::load().map_err(|e| {
+        eprintln!("Failed to load config: {}", e);
+        std::io::Error::new(std::io::ErrorKind::Other, e.to_string())
+    })?;
 
     tracing::info!("Configuration loaded: {}", config.fmt_summary());
 
@@ -191,7 +194,9 @@ async fn main() -> anyhow::Result<()> {
     })
     .bind(&listen_addr)?
     .run()
-    .await
+    .await?;
+
+    Ok(())
 }
 
 fn env_filter_from_string(level: &str) -> tracing_subscriber::EnvFilter {

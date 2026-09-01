@@ -1,15 +1,5 @@
 use serde::Deserialize;
 use std::{env, fs, path::PathBuf};
-use thiserror::Error;
-
-#[derive(Error, Debug)]
-pub enum ConfigError {
-    #[error("failed to read config file: {0}")]
-    Io(#[from] std::io::Error),
-
-    #[error("failed to parse config TOML: {0}")]
-    Parse(#[from] toml::de::Error),
-}
 
 /// Server listening configuration.
 #[derive(Debug, Clone, Deserialize)]
@@ -122,7 +112,7 @@ impl Config {
     /// 2. `~/.config/rust-server/config.toml`
     /// 3. `./config/config.toml` (relative to current dir)
     /// 4. Compiled-in default values
-    pub fn load() -> Result<Self, ConfigError> {
+    pub fn load() -> Result<Self, anyhow::Error> {
         let mut config = Self::default();
 
         // Candidates in priority order
@@ -132,7 +122,7 @@ impl Config {
             if candidate.exists() {
                 tracing::info!(path = ?candidate, "Loading config file");
                 let contents = fs::read_to_string(candidate)?;
-                let file_config: Config = toml::from_str(&contents)?;
+                let file_config: Config = toml::from_str(&contents).map_err(|e| anyhow::anyhow!("TOML parse error: {}", e))?;
 
                 // Merge: non-default values from file override defaults
                 if !file_config.media.scan_directories.is_empty() {
