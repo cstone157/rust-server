@@ -248,9 +248,9 @@ rust-server/
 **Goal**: Secure user registration and login flow
 
 - [X] Implement TOTP generation (`otpauth` crate)
-- [ ] Generate QR codes for TOTP app setup
+- [X] Generate QR codes for TOTP app setup
 - [X] Implement TOTP token verification
-- [ ] Build JWT token creation, validation, refresh
+- [X] Build JWT token creation, validation, refresh
 - [ ] Create auth middleware for protected routes
 - [ ] Register endpoints: `/api/auth/verify-totp`, `/api/auth/login`
 

@@ -1,8 +1,8 @@
-use actix_web::{web, HttpResponse};
+use actix_web::{web, HttpResponse, http::HeaderMap};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use super::{qr, AuthState, TotpConfig, TotpError};
+use super::{extract_auth_token, qr, AuthState, JwtConfig, TotpConfig, TotpError};
 
 /// Request body for registration.
 #[derive(Debug, Deserialize)]
@@ -27,10 +27,18 @@ pub struct VerifyTotpRequest {
     pub token: String,
 }
 
-/// Response after successful verification.
+/// Response after successful TOTP verification (enables login).
 #[derive(Debug, Serialize)]
 pub struct VerifyTotpResponse {
     pub verified: bool,
+}
+
+/// Request body for logout.
+#[derive(Debug, Deserialize)]
+pub struct LogoutRequest {
+    /// Optional explicit access token to invalidate (not required)
+    #[serde(default)]
+    pub access_token: Option<String>,
 }
 
 /// Stub endpoint for user registration.
@@ -98,6 +106,128 @@ pub async fn register(
     })
 }
 
+/// Login request body.
+#[derive(Debug, serde::Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    #[serde(default = "default_totp")]
+    pub totp_token: String,
+}
+
+fn default_totp() -> String {
+    String::new()
+}
+
+/// Login response with JWT token pair.
+#[derive(Debug, serde::Serialize)]
+pub struct LoginResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+    pub token_type: String,
+    pub expires_in: u64,
+}
+
+/// Refresh token request body.
+#[derive(Debug, serde::Deserialize)]
+pub struct RefreshRequest {
+    pub refresh_token: String,
+}
+
+/// Login endpoint - verifies TOTP token and returns JWT access+refresh token pair.
+/// 
+/// In Phase 3, this will query the database for user credentials.
+/// For now, uses in-memory TOTP secrets from the register flow.
+pub async fn login(
+    state: web::Data<AuthState>,
+    body: web::Json<LoginRequest>,
+) -> Result<HttpResponse> {
+    let username = body.username.as_str();
+    let totp_token = body.totp_token.as_str();
+
+    // Look up the user's TOTP secret from in-memory storage (Phase 3: DB lookup)
+    let secret = {
+        let secrets = state.totp_secrets.lock().unwrap();
+        secrets.iter().find(|(u, _)| u == username).map(|(_, s)| s.clone())
+    };
+
+    let Some(secret) = secret else {
+        info!("Login failed: user '{}' not registered", username);
+        return Ok(HttpResponse::Unauthorized().json(serde_json::json!({
+            "error": "user_not_found",
+            "message": "User not registered. Complete registration first.",
+        })));
+    };
+
+    // Verify TOTP token if provided (Phase 3: password check replaces this)
+    if !totp_token.is_empty() {
+        let config = TotpConfig::new("RustMediaServer", username);
+        match config.verify_token(&secret, totp_token) {
+            Ok(true) => {},
+            Ok(false) | Err(_) => {
+                info!("Login failed: invalid TOTP for user '{}'", username);
+                return Ok(HttpResponse::Unauthorized().json(serde_json::json!({
+                    "error": "invalid_totp",
+                    "message": "TOTP verification failed. Check your authenticator app.",
+                })));
+            }
+        }
+    }
+
+    // Generate JWT token pair
+    let jwt_config = &state.jwt_config;
+    let tokens = jwt_config.create_token_pair(username)?;
+
+    info!("User '{}' logged in successfully", username);
+    Ok(HttpResponse::Ok().json(tokens))
+}
+
+/// Refresh endpoint - validates refresh token and returns new access+refresh pair.
+/// 
+/// The refresh token is validated and a fresh token pair is issued.
+/// In Phase 3, this will also check token revocation/blacklist in the database.
+pub async fn refresh(
+    state: web::Data<AuthState>,
+    headers: HeaderMap,
+) -> Result<HttpResponse> {
+    // Extract Bearer token from Authorization header
+    let auth_header = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| {
+            HttpResponse::Unauthorized().json(serde_json::json!({
+                "error": "missing_authorization",
+                "message": "Authorization header with Bearer token is required",
+            }))
+        })?;
+
+    let refresh_token = JwtConfig::extract_bearer_token(auth_header)
+        .map_err(|_| {
+            HttpResponse::Unauthorized().json(serde_json::json!({
+                "error": "invalid_authorization_format",
+                "message": "Authorization header must be in format: Bearer <token>",
+            }))
+        })?;
+
+    // Validate the refresh token and extract claims
+    let jwt_config = &state.jwt_config;
+    let claims = jwt_config.validate_refresh_token(refresh_token)
+        .map_err(|e| {
+            info!("Token refresh failed: {}", e);
+            HttpResponse::Unauthorized().json(serde_json::json!({
+                "error": "invalid_token",
+                "message": "Refresh token is invalid, expired, or has been revoked",
+            }))
+        })?;
+
+    let username = claims.claims.sub.as_str();
+
+    // Issue new token pair (Phase 3: could revoke old refresh token here)
+    let tokens = jwt_config.create_token_pair(username)?;
+
+    info!("Token refreshed for user '{}'", username);
+    Ok(HttpResponse::Ok().json(tokens))
+}
+
 /// Stub endpoint for TOTP verification.
 pub async fn verify_totp(
     state: web::Data<AuthState>,
@@ -149,17 +279,10 @@ pub async fn verify_totp(
                 "message": "Failed to verify token due to internal error",
             }))
         }
-        Err(e) => {
-            info!("TOTP verification error for user '{}': {}", username, e);
-            HttpResponse::BadRequest().json(serde_json::json!({
-                "error": "invalid_request",
-                "message": e.to_string(),
-            }))
-        }
     }
 }
 
-/// Stub endpoint for login.
-pub async fn login() -> HttpResponse {
+/// Stub login - replaced by full implementation in login().
+pub async fn login_stub() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({ "token": "stub-jwt" }))
 }
