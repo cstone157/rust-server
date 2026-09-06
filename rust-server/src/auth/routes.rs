@@ -1,8 +1,9 @@
-use actix_web::{web, HttpResponse, http::HeaderMap};
+use actix_web::{web, HttpResponse};
+use headers::HeaderMap;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use super::{extract_auth_token, qr, AuthState, JwtConfig, TotpConfig, TotpError};
+use super::{qr, AuthState, JwtConfig, TotpConfig, TotpError};
 
 /// Request body for registration.
 #[derive(Debug, Deserialize)]
@@ -140,7 +141,7 @@ pub struct RefreshRequest {
 pub async fn login(
     state: web::Data<AuthState>,
     body: web::Json<LoginRequest>,
-) -> Result<HttpResponse> {
+) -> Result<HttpResponse, actix_web::Error> {
     let username = body.username.as_str();
     let totp_token = body.totp_token.as_str();
 
@@ -188,44 +189,57 @@ pub async fn login(
 pub async fn refresh(
     state: web::Data<AuthState>,
     headers: HeaderMap,
-) -> Result<HttpResponse> {
+) -> HttpResponse {
     // Extract Bearer token from Authorization header
-    let auth_header = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| {
-            HttpResponse::Unauthorized().json(serde_json::json!({
+    let auth_header = match headers.get("authorization").and_then(|v| v.to_str().ok()) {
+        Some(v) => v,
+        None => {
+            return HttpResponse::Unauthorized().json(serde_json::json!({
                 "error": "missing_authorization",
                 "message": "Authorization header with Bearer token is required",
-            }))
-        })?;
+            }));
+        }
+    };
 
-    let refresh_token = JwtConfig::extract_bearer_token(auth_header)
-        .map_err(|_| {
-            HttpResponse::Unauthorized().json(serde_json::json!({
+    let refresh_token = match JwtConfig::extract_bearer_token(auth_header) {
+        Ok(t) => t,
+        Err(_) => {
+            return HttpResponse::Unauthorized().json(serde_json::json!({
                 "error": "invalid_authorization_format",
                 "message": "Authorization header must be in format: Bearer <token>",
-            }))
-        })?;
+            }));
+        }
+    };
 
     // Validate the refresh token and extract claims
     let jwt_config = &state.jwt_config;
-    let claims = jwt_config.validate_refresh_token(refresh_token)
-        .map_err(|e| {
+    let claims = match jwt_config.validate_refresh_token(refresh_token) {
+        Ok(c) => c,
+        Err(e) => {
             info!("Token refresh failed: {}", e);
-            HttpResponse::Unauthorized().json(serde_json::json!({
+            return HttpResponse::Unauthorized().json(serde_json::json!({
                 "error": "invalid_token",
                 "message": "Refresh token is invalid, expired, or has been revoked",
-            }))
-        })?;
+            }));
+        }
+    };
 
     let username = claims.claims.sub.as_str();
 
     // Issue new token pair (Phase 3: could revoke old refresh token here)
-    let tokens = jwt_config.create_token_pair(username)?;
+    let tokens = match jwt_config.create_token_pair(username) {
+        Ok(t) => t,
+        Err(e) => {
+            info!("Token creation failed: {}", e);
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "token_creation_failed",
+                "message": "Failed to create new tokens",
+            }));
+        }
+    };
 
     info!("Token refreshed for user '{}'", username);
-    Ok(HttpResponse::Ok().json(tokens))
+    HttpResponse::Ok().json(tokens)
 }
 
 /// Stub endpoint for TOTP verification.

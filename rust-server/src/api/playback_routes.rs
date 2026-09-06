@@ -2,7 +2,7 @@
 
 use actix_web::HttpResponse;
 
-pub async fn play() -> HttpResponse { HttpResponse::Ok().json(serde_json::json!({})) }
+pub async fn start() -> HttpResponse { HttpResponse::Ok().json(serde_json::json!({})) }
 pub async fn pause_playback() -> HttpResponse { HttpResponse::Ok().json(serde_json::json!({})) }
 pub async fn resume() -> HttpResponse { HttpResponse::Ok().json(serde_json::json!({})) }
 pub async fn stop() -> HttpResponse { HttpResponse::Ok().json(serde_json::json!({})) }

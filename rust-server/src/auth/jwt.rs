@@ -4,6 +4,7 @@
 //! using the `jsonwebtoken` crate with HS256 signing.
 
 use actix_web::HttpResponse;
+use headers::HeaderMap;
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, TokenData, Validation};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -20,6 +21,8 @@ pub enum JwtError {
     #[error("missing or malformed authorization header")]
     AuthorizationHeaderError,
 }
+
+impl actix_web::ResponseError for JwtError {}
 
 /// Claims stored in an access token (short-lived).
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -161,22 +164,15 @@ impl JwtConfig {
     }
 }
 
-/// Extract the Bearer token from an Actix-web request head.
-pub fn extract_auth_token(head: &actix_web::http::request::Head) -> Result<String, HttpResponse> {
-    let auth_header = head
-        .headers
+/// Extract the Bearer token from HTTP request headers.
+pub fn extract_auth_token(headers: &HeaderMap) -> Result<String, HttpResponse> {
+    let auth_header = headers
         .get("authorization")
+        .and_then(|v| v.to_str().ok())
         .ok_or_else(|| {
             HttpResponse::Unauthorized().json(serde_json::json!({
                 "error": "missing_authorization",
                 "message": "Authorization header is required. Use: Bearer <token>",
-            }))
-        })?
-        .to_str()
-        .map_err(|_| {
-            HttpResponse::Unauthorized().json(serde_json::json!({
-                "error": "invalid_authorization",
-                "message": "Authorization header must be a valid ASCII string",
             }))
         })?;
 

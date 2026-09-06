@@ -13,6 +13,7 @@ actix-web = "4"
 actix-cors = "0.7"
 actix-files = "0.6"
 actix-web-lab = "0.21"
+headers = "0.4"
 futures = "0.3"
 
 # WebSocket support
@@ -36,7 +37,7 @@ uuid = { version = "1", features = ["v4"] }
 hex = "0.4"
 
 # Media metadata extraction
-id3 = "1"
+audiotags = { version = "0.5", features = ["from"] }
 
 # Database (SQLite for caching)
 rusqlite = { version = "0.32", features = ["bundled"] }

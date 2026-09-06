@@ -251,14 +251,14 @@ rust-server/
 - [X] Generate QR codes for TOTP app setup
 - [X] Implement TOTP token verification
 - [X] Build JWT token creation, validation, refresh
-- [ ] Create auth middleware for protected routes
-- [ ] Register endpoints: `/api/auth/verify-totp`, `/api/auth/login`
+- [X] Create auth middleware for protected routes
+- [X] Register endpoints: `/api/auth/verify-totp`, `/api/auth/login`
 
 ### Phase 3: Media Library (~1.5 weeks)
 **Goal**: Scan and index local media files
 
-- [ ] Implement directory scanner with recursive file discovery
-- [ ] Filter supported formats (mp3, flac, ogg, wav, m4a)
+- [X] Implement directory scanner with recursive file discovery
+- [X] Filter supported formats (mp3, flac, ogg, wav, m4a)
 - [ ] Extract metadata using `mediainfo` or format-specific parsers
 - [ ] Cache metadata in SQLite with incremental updates
 - [ ] Build media listing and search API endpoints

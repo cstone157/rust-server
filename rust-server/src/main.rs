@@ -11,6 +11,7 @@ mod playback;
 mod devices;
 mod ws;
 mod database;
+mod api;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use actix_web::{web, App, HttpServer, HttpResponse};
@@ -24,6 +25,7 @@ pub struct AppState {
     pub media_state: web::Data<media::MediaState>,
     pub playback_state: web::Data<playback::PlaybackState>,
     pub auth_state: web::Data<auth::AuthState>,
+    pub jwt_config: auth::JwtConfig,
     pub server_config: config::ServerConfig,
 }
 
@@ -38,11 +40,14 @@ fn create_state(config: &config::Config) -> anyhow::Result<AppState> {
     let db = web::Data::new(database::Database::new(&db_path)?);
     tracing::info!("Database initialized at {:?}", db_path);
 
+    let jwt_config = auth::JwtConfig::new("default-secret-change-me", 24, 168);
+
     Ok(AppState {
         db,
         media_state: web::Data::new(media::MediaState::new(config.media.scan_directories.clone())),
         playback_state: web::Data::new(playback::PlaybackState::new()),
-        auth_state: web::Data::new(auth::AuthState::new()),
+        auth_state: web::Data::new(auth::AuthState::new("default-secret-change-me", 24, 168)),
+        jwt_config: jwt_config.clone(),
         server_config: config.server.clone(),
     })
 }
@@ -78,82 +83,16 @@ fn configure_app(cfg: &mut web::ServiceConfig) {
         web::resource("/health").route(web::get().to(health_check)),
     );
 
-    // Auth endpoints (public)
-    cfg.service(
-        web::scope("/api/auth")
-            .service(
-                web::resource("/register").route(web::post().to(auth::routes::register))
-            )
-            .service(
-                web::resource("/verify-totp").route(web::post().to(auth::routes::verify_totp))
-            )
-            .service(
-                web::resource("/login").route(web::post().to(auth::routes::login)),
-            ),
-    );
+    // All HTTP API routes (public auth endpoints + protected media/playback/devices)
+    cfg.configure(api::config);
 
-    // Media endpoints
+    // WebSocket endpoint (protected - uses AuthMiddleware directly)
     cfg.service(
-        web::scope("/api")
+        web::scope("/ws")
+            .wrap(auth::AuthMiddleware::new())
             .service(
-                web::resource("/media/library").route(web::get().to(media::routes::list_media))
-            )
-            .service(
-                web::resource("/media/search")
-                    .route(web::get().to(media::routes::search_media)),
-            )
-            .service(
-                web::resource("/media/{id}")
-                    .route(web::get().to(media::routes::get_media_info)),
+                web::resource("/control").to(ws::websocket_endpoint),
             ),
-    );
-
-    // Playback endpoints
-    cfg.service(
-        web::scope("/api/playback")
-            .service(
-                web::resource("/play").route(web::post().to(playback::routes::start))
-            )
-            .service(
-                web::resource("/pause").route(web::post().to(playback::routes::pause))
-            )
-            .service(
-                web::resource("/resume").route(web::post().to(playback::routes::resume))
-            )
-            .service(
-                web::resource("/stop").route(web::post().to(playback::routes::stop))
-            )
-            .service(
-                web::resource("/next").route(web::post().to(playback::routes::skip_next))
-            )
-            .service(
-                web::resource("/prev").route(web::post().to(playback::routes::skip_prev))
-            )
-            .service(
-                web::resource("/volume")
-                    .route(web::get().to(playback::routes::get_volume))
-                    .route(web::put().to(playback::routes::set_volume))
-            )
-            .service(
-                web::resource("/queue").route(web::get().to(playback::routes::get_queue)),
-            ),
-    );
-
-    // Device endpoints
-    cfg.service(
-        web::scope("/api/devices")
-            .service(
-                web::resource("").route(web::get().to(devices::list_devices))
-            )
-            .service(
-                web::resource("/select").route(web::post().to(devices::select_device)),
-            ),
-    );
-
-    // WebSocket endpoint
-    cfg.service(
-        web::resource("/ws/control")
-            .route(web::get().to(ws::websocket_endpoint)),
     );
 }
 

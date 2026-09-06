@@ -2,7 +2,7 @@
 
 use actix_web::{HttpResponse, web};
 
-pub async fn get_library() -> HttpResponse {
+pub async fn list_media() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({ "items": [] }))
 }
 
