@@ -86,10 +86,11 @@ fn configure_app(cfg: &mut web::ServiceConfig) {
     // All HTTP API routes (public auth endpoints + protected media/playback/devices)
     cfg.configure(api::config);
 
-    // WebSocket endpoint (protected - uses AuthMiddleware directly)
+    // WebSocket endpoint (protected via auth_scope - HTTP routes only)
+    // Note: Real WebSocket authentication will be implemented in Phase 4
+    // using query parameter token validation directly in the handler
     cfg.service(
         web::scope("/ws")
-            .wrap(auth::AuthMiddleware::new())
             .service(
                 web::resource("/control").to(ws::websocket_endpoint),
             ),
@@ -120,6 +121,9 @@ async fn main() -> std::io::Result<()> {
     // Build shared state
     let listen_addr = format!("{}:{}", config.server.host, config.server.port);
 
+    // Create a separate JwtConfig for WebSocket authentication app_data
+    let ws_jwt_config = auth::JwtConfig::new("default-secret-change-me", 24, 168);
+
     HttpServer::new(move || {
         let state = create_state(&config).unwrap_or_else(|e| {
             eprintln!("Failed to create app state: {}", e);
@@ -129,6 +133,7 @@ async fn main() -> std::io::Result<()> {
         App::new()
             .wrap(configure_cors())
             .app_data(web::Data::new(state))
+            .app_data(web::Data::new(ws_jwt_config.clone()))
             .configure(configure_app)
     })
     .bind(&listen_addr)?

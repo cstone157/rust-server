@@ -259,7 +259,7 @@ rust-server/
 
 - [X] Implement directory scanner with recursive file discovery
 - [X] Filter supported formats (mp3, flac, ogg, wav, m4a)
-- [ ] Extract metadata using `mediainfo` or format-specific parsers
+- [X] Extract metadata using `mediainfo` or format-specific parsers
 - [ ] Cache metadata in SQLite with incremental updates
 - [ ] Build media listing and search API endpoints
 - [ ] Implement media info endpoint by ID

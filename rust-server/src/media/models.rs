@@ -16,7 +16,14 @@ pub struct MediaItem {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_secs: Option<u64>,
+    pub bitrate: Option<i32>,
+    pub sample_rate: Option<i32>,
+    pub channels: Option<i16>,
     pub genre: Option<String>,
+    pub year: Option<i32>,
+    pub track_number: Option<u32>,
+    pub file_size_bytes: Option<i64>,
+    pub format: Option<String>,
     pub added_at: NaiveDateTime,
 }
 
@@ -30,7 +37,14 @@ impl MediaItem {
             artist: None,
             album: None,
             duration_secs: None,
+            bitrate: None,
+            sample_rate: None,
+            channels: None,
             genre: None,
+            year: None,
+            track_number: None,
+            file_size_bytes: None,
+            format: None,
             added_at: chrono::Local::now().naive_local(),
         }
     }

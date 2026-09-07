@@ -173,4 +173,160 @@ impl Database {
     pub fn conn(&self) -> &Connection {
         &self.conn
     }
+
+    /// ─── Media Library Operations ──────────────────────────────
+
+    /// Upsert a single media item into the cache. Uses INSERT OR REPLACE on the path unique key,
+    /// so existing entries are updated and new ones are inserted — this is the core mechanism for
+    /// incremental scanning (call once per discovered file).
+    pub fn upsert_media_item(
+        &self,
+        id: &str,
+        path: &str,
+        title: Option<&str>,
+        artist: Option<&str>,
+        album: Option<&str>,
+        duration_secs: Option<i64>,
+        bitrate: Option<i32>,
+        sample_rate: Option<i32>,
+        channels: Option<i16>,
+        genre: Option<&str>,
+        year: Option<i32>,
+        track_number: Option<u32>,
+        file_size_bytes: Option<i64>,
+        format: Option<&str>,
+        last_scanned_at: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO media_items (
+                id, path, title, artist, album, duration_secs, bitrate, sample_rate, channels,
+                genre, year, track_number, file_size_bytes, format, last_scanned_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rusqlite::params![
+                id, path, title, artist, album, duration_secs, bitrate, sample_rate, channels,
+                genre, year, track_number, file_size_bytes, format, last_scanned_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Delete media items whose paths are not in the given list (for incremental scans — removes
+    /// files that no longer exist on disk). Returns the count of deleted rows.
+    pub fn delete_missing_media(&self, known_paths: &[String]) -> Result<usize> {
+        if known_paths.is_empty() {
+            return Ok(0);
+        }
+
+        let placeholders: String = (0..known_paths.len()).map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "DELETE FROM media_items WHERE path NOT IN ({})",
+            placeholders
+        );
+
+        let param_refs: Vec<&str> = known_paths.iter().map(|p| p.as_str()).collect();
+        Ok(self.conn.execute(&sql, param_refs.as_slice())?)
+    }
+
+    /// List all cached media items with optional pagination.
+    pub fn list_media_items(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<(String, String, Option<String>, Option<String>, Option<String>, Option<i64>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, path, title, artist, album, duration_secs FROM media_items ORDER BY title ASC LIMIT ? OFFSET ?",
+        )?;
+        let items = stmt.query_map(rusqlite::params![limit, offset], |row| {
+            Ok((
+                row.get("id")?,
+                row.get("path")?,
+                row.get::<_, Option<String>>("title")?,
+                row.get::<_, Option<String>>("artist")?,
+                row.get::<_, Option<String>>("album")?,
+                row.get::<_, Option<i64>>("duration_secs")?,
+            ))
+        })?;
+        items.collect()
+    }
+
+    /// Get total count of cached media items.
+    pub fn media_item_count(&self) -> Result<usize> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM media_items",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count as usize)
+    }
+
+    /// Search media items by keyword across title, artist, album, and genre (case-insensitive).
+    pub fn search_media_items(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, String, Option<String>, Option<String>, Option<String>)>> {
+        let pattern = format!("%{}%", query);
+        let mut stmt = self.conn.prepare(
+            "SELECT id, path, title, artist, album FROM media_items
+             WHERE title LIKE ? OR artist LIKE ? OR album LIKE ? OR genre LIKE ?
+             ORDER BY title ASC LIMIT ?",
+        )?;
+        let items = stmt.query_map(rusqlite::params![&pattern, &pattern, &pattern, &pattern, limit], |row| {
+            Ok((
+                row.get("id")?,
+                row.get("path")?,
+                row.get::<_, Option<String>>("title")?,
+                row.get::<_, Option<String>>("artist")?,
+                row.get::<_, Option<String>>("album")?,
+            ))
+        })?;
+        items.collect()
+    }
+
+    /// Get a single media item by its ID.
+    pub fn get_media_item_by_id(
+        &self,
+        id: &str,
+    ) -> Result<Option<(String, String, Option<String>, Option<String>, Option<String>, Option<i64>, Option<i32>, Option<i32>, Option<i16>, Option<String>, Option<i32>, Option<u32>, Option<i64>, Option<String>)>> {
+        self.conn.query_row(
+            "SELECT id, path, title, artist, album, duration_secs, bitrate, sample_rate, channels, genre, year, track_number, file_size_bytes, format FROM media_items WHERE id = ?",
+            rusqlite::params![id],
+            |row| {
+                Ok(Some((
+                    row.get("id")?,
+                    row.get("path")?,
+                    row.get::<_, Option<String>>("title")?,
+                    row.get::<_, Option<String>>("artist")?,
+                    row.get::<_, Option<String>>("album")?,
+                    row.get::<_, Option<i64>>("duration_secs")?,
+                    row.get::<_, Option<i32>>("bitrate")?,
+                    row.get::<_, Option<i32>>("sample_rate")?,
+                    row.get::<_, Option<i16>>("channels")?,
+                    row.get::<_, Option<String>>("genre")?,
+                    row.get::<_, Option<i32>>("year")?,
+                    row.get::<_, Option<u32>>("track_number")?,
+                    row.get::<_, Option<i64>>("file_size_bytes")?,
+                    row.get::<_, Option<String>>("format")?,
+                )))
+            },
+        )
+    }
+
+    /// Count media items grouped by album. Useful for library overview.
+    pub fn get_album_counts(&self) -> Result<Vec<(Option<String>, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT album, COUNT(*) as cnt FROM media_items WHERE album IS NOT NULL GROUP BY album ORDER BY cnt DESC",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get("album")?, row.get("cnt")?)))?;
+        rows.collect()
+    }
+
+    /// Count media items grouped by artist.
+    pub fn get_artist_counts(&self) -> Result<Vec<(Option<String>, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT artist, COUNT(*) as cnt FROM media_items WHERE artist IS NOT NULL GROUP BY artist ORDER BY cnt DESC",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get("artist")?, row.get("cnt")?)))?;
+        rows.collect()
+    }
 }

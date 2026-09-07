@@ -2,8 +2,7 @@
 //!
 //! Recursively scans directories for supported audio file formats and
 //! extracts metadata using the `audiotags` crate which handles MP3 (ID3v2),
-//! FLAC/Ogg/WavPack (Vorbis comments), M4A/AAC/ALAC (iTunes metadata),
-//! WMA, Opus, and 15+ other formats via a unified API.
+//! FLAC (Vorbis comments), and M4A (QuickTime/iTunes metadata) natively.
 
 use std::path::{Path, PathBuf};
 
@@ -40,57 +39,18 @@ impl AudioFile {
         let mut year = None;
         let mut track_number = None;
 
-        // audiotags provides a unified API that handles MP3, FLAC, OGG, M4A, AAC, WMA, etc.
-        if let Ok(mut file) = audiotags::TaggableFile::from_path(&path) {
-            let tags = file.tags();
+        // audiotags provides a unified API for MP3 (ID3v2), FLAC, and M4A.
+        // OGG, WAV, AAC, WMA files are discovered but may not have metadata extracted.
+        if let Ok(tag) = audiotags::Tag::new().read_from_path(&path) {
+            title = tag.title();
+            artist = tag.artist();
+            album = tag.album_title();
+            genre = tag.genre();
 
-            for tag in tags.iter() {
-                match tag.as_str() {
-                    "TITLE" => title = Some(tag.value().to_string()),
-                    "ARTIST" | "ALBUMARTIST" => {
-                        if artist.is_none() && tag.as_str() == "ARTIST" {
-                            artist = Some(tag.value().to_string());
-                        } else if tag.as_str() == "ALBUMARTIST" && album.is_none() {
-                            // Store album artist separately (currently using same field)
-                        }
-                    }
-                    "ALBUM" => album = Some(tag.value().to_string()),
-                    "GENRE" => genre = Some(tag.value().to_string()),
-                    "TRACKNUMBER" | "TRACK" => {
-                        if let Ok(num) = tag.value().parse::<u32>() {
-                            track_number = Some(num);
-                        } else if let Some(pos) = tag.value().find('/') {
-                            // Handle "3/12" format — extract just the track number
-                            if let Ok(num) = tag.value()[..pos].trim().parse::<u32>() {
-                                track_number = Some(num);
-                            }
-                        }
-                    }
-                    "DATE" | "YEAR" => {
-                        if let Ok(y) = tag.value()[..4].parse::<u16>() {
-                            year = Some(y);
-                        }
-                    }
-                    _ => {}
-                }
+            if let Some(y) = tag.year() {
+                year = Some(y as u16);
             }
-
-            // Also try extended tags for formats like M4A that use different key names
-            if title.is_none() || artist.is_none() || album.is_none() || genre.is_none() {
-                for tag in file.extended_tags().iter() {
-                    match tag.key().as_str() {
-                        "title" => title = Some(tag.value().to_string()),
-                        "artist" | "album_artist" => {
-                            if artist.is_none() && tag.key() == "artist" {
-                                artist = Some(tag.value().to_string());
-                            }
-                        }
-                        "album" => album = Some(tag.value().to_string()),
-                        "genre" => genre = Some(tag.value().to_string()),
-                        _ => {}
-                    }
-                }
-            }
+            track_number = tag.track_number().map(|t| t as u32);
         }
 
         Self {
@@ -112,7 +72,7 @@ pub fn scan_directory(dir: &Path) -> Result<Vec<AudioFile>, std::io::Error> {
     for entry in walkdir::WalkDir::new(dir).into_iter() {
         if let Ok(entry) = entry {
             let path = entry.path().to_path_buf();
-            if path.is_file() && Self::is_supported(&path) {
+            if path.is_file() && AudioFile::is_supported(&path) {
                 files.push(AudioFile::extract_metadata(path));
             }
         }
