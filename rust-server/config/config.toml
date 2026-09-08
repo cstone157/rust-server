@@ -1,0 +1,19 @@
+[server]
+host = "0.0.0.0"
+port = 8080
+# Serve frontend from this path (empty = disable SPA serving)
+frontend_path = ""
+
+[media]
+scan_directories = ["/home/user/Music", "/home/user/Podcasts"]
+# Rescan interval in minutes (0 = only on startup)
+rescan_interval_minutes = 0
+
+[auth]
+# JWT token expiry in hours
+jwt_expiry_hours = 24
+# Refresh token expiry in hours
+refresh_expiry_hours = 168   # 7 days
+
+[logging]
+level = "info"  # debug, info, warn, error
