@@ -42,10 +42,10 @@ impl AudioFile {
         // audiotags provides a unified API for MP3 (ID3v2), FLAC, and M4A.
         // OGG, WAV, AAC, WMA files are discovered but may not have metadata extracted.
         if let Ok(tag) = audiotags::Tag::new().read_from_path(&path) {
-            title = tag.title();
-            artist = tag.artist();
-            album = tag.album_title();
-            genre = tag.genre();
+            title = tag.title().map(|s| s.to_string());
+            artist = tag.artist().map(|s| s.to_string());
+            album = tag.album_title().map(|s| s.to_string());
+            genre = tag.genre().map(|s| s.to_string());
 
             if let Some(y) = tag.year() {
                 year = Some(y as u16);

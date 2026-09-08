@@ -224,7 +224,8 @@ impl Database {
         );
 
         let param_refs: Vec<&str> = known_paths.iter().map(|p| p.as_str()).collect();
-        Ok(self.conn.execute(&sql, param_refs.as_slice())?)
+        // Use rusqlite::params_from_iter to dynamically pass the parameter slice
+        Ok(self.conn.execute(&sql, rusqlite::params_from_iter(param_refs.iter().copied()))?)
     }
 
     /// List all cached media items with optional pagination.

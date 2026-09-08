@@ -15,6 +15,7 @@ mod api;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use actix_web::{web, App, HttpServer, HttpResponse};
+use actix_web::middleware::from_fn;
 use actix_cors::Cors;
 
 /// ─── Shared Application State ─────────────────────────────
@@ -132,6 +133,7 @@ async fn main() -> std::io::Result<()> {
 
         App::new()
             .wrap(configure_cors())
+            .wrap(from_fn(auth::auth_middleware))
             .app_data(web::Data::new(state))
             .app_data(web::Data::new(ws_jwt_config.clone()))
             .configure(configure_app)

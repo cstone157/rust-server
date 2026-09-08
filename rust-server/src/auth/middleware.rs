@@ -4,9 +4,10 @@
 //! plus an `AuthConfig` extension trait for `.auth_scope()` and
 //! an `auth_required` extractor that injects validated username into handlers.
 
-use actix_web::middleware::{from_fn, Next};
-use actix_web::{FromRequest, HttpRequest, HttpMessage};
+use actix_web::middleware::Next;
+use actix_web::{Error, FromRequest, HttpMessage, HttpRequest, HttpResponse};
 use actix_web::web::Data;
+use actix_web::dev::Payload;
 use futures::future::LocalBoxFuture;
 use jsonwebtoken::TokenData;
 
@@ -20,14 +21,17 @@ use super::JwtClaims;
 /// Validates Bearer tokens from the Authorization header and stores
 /// validated claims in request extensions for downstream handlers.
 pub async fn auth_middleware(
-    req: HttpRequest,
-    next: Next<actix_web::dev::Payload>,
-) -> Result<actix_web::HttpResponse, actix_web::Error> {
+    req: ServiceRequest,
+    next: Next<BoxBody>,
+) -> Result<ServiceResponse<BoxBody>, Error> {
     let jwt_config = req.app_data::<Data<JwtConfig>>()
         .cloned()
         .expect("auth_middleware requires JwtConfig to be registered via app_data");
 
-    let auth_header = match req.headers().get(actix_web::http::header::AUTHORIZATION) {
+    // Extract auth info from the underlying HttpRequest
+    let http_req = req.request();
+    
+    let auth_header = match http_req.headers().get(actix_web::http::header::AUTHORIZATION) {
         Some(h) => h.to_str().map_err(|_| {
             actix_web::error::ErrorUnauthorized(
                 serde_json::json!({"error": "invalid_authorization_header", "message": "Authorization header must be valid UTF-8"})
@@ -53,7 +57,10 @@ pub async fn auth_middleware(
         }
     })?;
 
-    req.extensions_mut().insert(AuthClaimsKey(token_data));
+    // Store claims in request extensions using the HttpRequest type
+    let http_req_clone = req.request().clone();
+    http_req_clone.extensions_mut().insert(AuthClaimsKey(token_data));
+    
     let res = next.call(req).await?;
     Ok(res)
 }
@@ -107,45 +114,11 @@ pub trait AuthConfig {
 }
 
 impl AuthConfig for actix_web::web::ServiceConfig {
-    fn auth_scope(&mut self, path: &str) -> actix_web::Scope {
+    fn auth_scope(&self, path: &str) -> actix_web::Scope {
+        // NOTE: Auth middleware is applied globally at the App level via
+        // `.wrap(from_fn(auth_middleware))` in main.rs configure_app().
+        // This trait method just creates a named scope for organizing routes.
         actix_web::web::scope(path)
-            .wrap(from_fn(|req: HttpRequest, next: Next<actix_web::dev::Payload>| {
-                let jwt_config = req.app_data::<Data<JwtConfig>>()
-                    .cloned()
-                    .expect("AuthMiddleware requires JwtConfig to be registered via app_data");
-
-                Box::pin(async move {
-                    let auth_header = match req.headers().get(actix_web::http::header::AUTHORIZATION) {
-                        Some(h) => h.to_str().map_err(|_| {
-                            actix_web::error::ErrorUnauthorized(
-                                serde_json::json!({"error": "invalid_authorization_header", "message": "Authorization header must be valid UTF-8"})
-                            )
-                        }),
-                        None => Err(actix_web::error::ErrorUnauthorized(
-                            serde_json::json!({"error": "missing_authorization", "message": "Authorization header is required. Use: Bearer <token>"})
-                        )),
-                    }?;
-
-                    let token = auth_header.strip_prefix("Bearer ").ok_or_else(|| {
-                        actix_web::error::ErrorUnauthorized(
-                            serde_json::json!({"error": "invalid_authorization_format", "message": "Authorization header must be in format: Bearer <token>"})
-                        )
-                    })?;
-
-                    let token_data = jwt_config.validate_access_token(token).map_err(|e| {
-                        match e {
-                            super::JwtError::JsonWebToken(jwt_err) if matches!(jwt_err.kind(), jsonwebtoken::errors::ErrorKind::ExpiredSignature) => {
-                                actix_web::error::ErrorUnauthorized(serde_json::json!({"error": "token_expired", "message": "Access token has expired. Use a refresh token to obtain a new one."}))
-                            }
-                            _ => actix_web::error::ErrorUnauthorized(serde_json::json!({"error": "invalid_token", "message": "The provided access token is invalid."}))
-                        }
-                    })?;
-
-                    req.extensions_mut().insert(AuthClaimsKey(token_data));
-                    let res = next.call(req).await?;
-                    Ok(res)
-                })
-            }))
     }
 }
 
