@@ -1,5 +1,8 @@
 mod config;
+mod error;
+pub mod auth;
 
+use error::AppError;
 use config::Config;
 use std::path::PathBuf;
 
