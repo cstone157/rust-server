@@ -1,11 +1,13 @@
 use anyhow::{Context, Result};
+use getrandom::getrandom;
+use qrcode::render::svg;
 use qrcode::QrCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Generate a new random TOTP secret (32-byte base32 encoded).
 pub fn generate_totp_secret() -> String {
     let mut bytes = vec![0u8; 32];
-    getrandom::getrandom(&mut bytes).expect("Failed to generate random bytes");
+    getrandom(&mut bytes).expect("Failed to generate random bytes");
 
     base32::encode(base32::Alphabet::Rfc4648 { padding: true }, &bytes)
 }/// Verify a TOTP token against the provided secret.
@@ -23,9 +25,9 @@ pub fn verify_totp_token(secret: &str, token: &str) -> Result<bool> {
     let period: u64 = 30;
 
     // Try current time step and ±1 step for clock skew tolerance
-    for offset in -1..=1 {
+    for offset in -1i64..=1i64 {
         let test_time = if offset < 0 {
-            timestamp.saturating_sub(period * (offset.unsigned_abs()))
+            timestamp.saturating_sub(period * ((-offset) as u64))
         } else {
             timestamp + (period * offset as u64)
         };
@@ -52,8 +54,8 @@ pub fn generate_qr_code_svg(secret: &str, issuer: &str, account_name: &str) -> R
     let qr = QrCode::new(otp_uri.as_bytes())
         .context("Failed to create QR code")?;
 
-    // Render as SVG using char renderer (required by qrcode 0.14)
-    let svg = qr.render::<char>().min_chars(8).build();
+    // Render as SVG using the svg::Color renderer (qrcode 0.14 API)
+    let svg = qr.render::<svg::Color>().min_dimensions(200, 200).build();
 
     Ok(svg)
 }
