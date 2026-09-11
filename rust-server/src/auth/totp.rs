@@ -5,11 +5,12 @@ use qrcode::QrCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Generate a new random TOTP secret (32-byte base32 encoded).
+/// Uses RFC4648 alphabet WITHOUT padding to match otpauth's from_base32() expectations.
 pub fn generate_totp_secret() -> String {
     let mut bytes = vec![0u8; 32];
     getrandom(&mut bytes).expect("Failed to generate random bytes");
 
-    base32::encode(base32::Alphabet::Rfc4648 { padding: true }, &bytes)
+    base32::encode(base32::Alphabet::Rfc4648 { padding: false }, &bytes)
 }/// Verify a TOTP token against the provided secret.
 /// Supports ±1 step tolerance for clock skew handling.
 pub fn verify_totp_token(secret: &str, token: &str) -> Result<bool> {
@@ -63,6 +64,7 @@ pub fn generate_qr_code_svg(secret: &str, issuer: &str, account_name: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
 
     #[test]
     fn test_generate_totp_secret() {
@@ -97,8 +99,10 @@ mod tests {
     fn test_generate_qr_code_svg() {
         let secret = generate_totp_secret();
         let svg = generate_qr_code_svg(&secret, "MediaServer", "user@example.com").unwrap();
+        assert!(svg.starts_with("<?xml"));
         assert!(svg.contains("<svg"));
-        assert!(svg.contains("otpauth://totp/user%40example.com?secret="));
+        // QR code contains the URI as encoded data, not as visible text
+        assert!(svg.contains("path") || svg.contains("rect"));
     }
 
     #[test]

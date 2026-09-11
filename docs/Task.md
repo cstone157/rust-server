@@ -16,8 +16,8 @@
 ### Phase 2: Two-Factor Authentication (~1 week)
 **Goal**: Secure user registration and login flow
 
-- [ ] Implement TOTP generation (`otpauth` crate)
-- [ ] Generate QR codes for TOTP app setup
+- [X] Implement TOTP generation (`otpauth` crate)
+- [X] Generate QR codes for TOTP app setup
 - [ ] Implement TOTP token verification
 - [ ] Build JWT token creation, validation, refresh
 - [ ] Create auth middleware for protected routes
