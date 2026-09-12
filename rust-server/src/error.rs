@@ -81,6 +81,7 @@ impl ResponseError for AppError {
             AppError::Unauthorized(msg) => ErrorResponse::with_code(msg, 401),
             AppError::Forbidden(msg) => ErrorResponse::with_code(msg, 403),
             AppError::Conflict(msg) => ErrorResponse::with_code(msg, 409),
+            AppError::Auth(msg) => ErrorResponse::with_code(msg, 401),
             _ => ErrorResponse::new(self.to_string().trim_start_matches("Internal error: ")),
         };
 
@@ -98,6 +99,7 @@ impl AppError {
             AppError::Unauthorized(_) => actix_web::http::StatusCode::UNAUTHORIZED,
             AppError::Forbidden(_) => actix_web::http::StatusCode::FORBIDDEN,
             AppError::Conflict(_) => actix_web::http::StatusCode::CONFLICT,
+            AppError::Auth(_) => actix_web::http::StatusCode::UNAUTHORIZED,
             _ => actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

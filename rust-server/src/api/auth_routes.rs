@@ -169,14 +169,21 @@ async fn verify_totp(body: web::Json<VerifyTotpRequest>, db: web::Data<MediaData
             info!(username = %body.username, "TOTP verified successfully");
 
             // Issue JWT tokens immediately after successful verification
-            use crate::auth::{Claims, create_access_token, create_refresh_token};
-            let access = create_access_token(&user.id.to_string(), &user.username);
-            let refresh = create_refresh_token(&user.id.to_string(), &user.username);
+            let (access_token, refresh_token) = match auth::create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
+                Ok(tokens) => tokens,
+                Err(e) => {
+                    tracing::error!(username = %body.username, error = %e, "Failed to create token pair after TOTP verification");
+                    return HttpResponse::InternalServerError().json(serde_json::json!({
+                        "error": format!("Token generation failed: {}", e),
+                        "verified": false,
+                    }));
+                }
+            };
 
             HttpResponse::Ok().json(VerifyTotpResponse {
                 verified: true,
-                access_token: Some(access),
-                refresh_token: Some(refresh),
+                access_token: Some(access_token),
+                refresh_token: Some(refresh_token),
                 message: "TOTP verified. You are now authenticated.".to_string(),
             })
         }
@@ -191,18 +198,134 @@ async fn verify_totp(body: web::Json<VerifyTotpRequest>, db: web::Data<MediaData
     }
 }
 
-// ---------------------------------------------------------------------------
-// Stubs for remaining endpoints (to be implemented later)
-// ---------------------------------------------------------------------------
-
-async fn login() -> impl Responder {
-    HttpResponse::InternalServerError().json(serde_json::json!({
-        "error": "Not yet implemented"
-    }))
+/// Request body for the login endpoint
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
 }
 
-async fn refresh_token() -> impl Responder {
-    HttpResponse::InternalServerError().json(serde_json::json!({
-        "error": "Not yet implemented"
-    }))
+/// Response body after successful login
+#[derive(Debug, Serialize)]
+pub struct LoginResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+    pub token_type: String,
+    pub expires_in: u64,
+    pub totp_verified: bool,
+}
+
+/// Request body for the refresh endpoint
+#[derive(Debug, Deserialize)]
+pub struct RefreshRequest {
+    pub refresh_token: String,
+}
+
+/// Response body after successful token refresh
+#[derive(Debug, Serialize)]
+pub struct RefreshResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+    pub token_type: String,
+    pub expires_in: u64,
+}
+
+/// Login endpoint — authenticate user with username/password (and optionally TOTP)
+async fn login(
+    db: web::Data<MediaDatabase>,
+    body: web::Json<LoginRequest>,
+) -> impl Responder {
+    let LoginRequest { username, password } = body.into_inner();
+
+    // 1. Look up user by username (synchronous DB call)
+    let user = match db.find_user_by_username(&username) {
+        Ok(Some(u)) => u,
+        Ok(None) => {
+            return HttpResponse::Unauthorized().json(serde_json::json!({
+                "error": "Invalid username or password"
+            }));
+        }
+        Err(e) => {
+            tracing::error!(username = %username, error = %e, "Failed to look up user for login");
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Internal server error"
+            }));
+        }
+    };
+
+    // 2. Verify password
+    let password_valid = match auth::verify_password(&password, &user.password_hash) {
+        Ok(valid) => valid,
+        Err(e) => {
+            tracing::error!(username = %username, error = %e, "Password verification failed");
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Internal server error"
+            }));
+        }
+    };
+
+    if !password_valid {
+        return HttpResponse::Unauthorized().json(serde_json::json!({
+            "error": "Invalid username or password"
+        }));
+    }
+
+    // 3. If TOTP is not yet verified, we still issue tokens but flag it in the response
+    //    (The frontend can then prompt for TOTP and call /auth/totp/verify)
+    let totp_verified = user.totp_verified;
+
+    // 4. Create token pair
+    let (access_token, refresh_token) = match auth::create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
+        Ok(tokens) => tokens,
+        Err(e) => {
+            tracing::error!(user_id = %user.id, error = %e, "Failed to create tokens on login");
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Internal server error"
+            }));
+        }
+    };
+
+    HttpResponse::Ok().json(LoginResponse {
+        access_token,
+        refresh_token,
+        token_type: "Bearer".to_string(),
+        expires_in: auth::jwt::ACCESS_TOKEN_EXPIRY_HOURS * 3600,
+        totp_verified,
+    })
+}
+
+/// Refresh endpoint — validate refresh token and issue new token pair
+async fn refresh_token(
+    req: web::Json<RefreshRequest>,
+) -> impl Responder {
+    let RefreshRequest { refresh_token } = req.into_inner();
+
+    // 1. Validate the refresh token (ensures it's a refresh token, not expired, etc.)
+    let claims = match auth::validate_refresh_token(&refresh_token) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(error = %e, "Invalid refresh token");
+            return HttpResponse::Unauthorized().json(serde_json::json!({
+                "error": "Invalid or expired refresh token"
+            }));
+        }
+    };
+
+    // 2. Create new token pair
+    let (access_token, new_refresh_token) = match auth::create_token_pair_from_refresh(&claims.sub, &claims.username) {
+        Ok(tokens) => tokens,
+        Err(e) => {
+            tracing::error!(user_id = %claims.sub, error = %e, "Failed to create token pair on refresh");
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Internal server error"
+            }));
+        }
+    };
+
+    HttpResponse::Ok().json(RefreshResponse {
+        access_token,
+        refresh_token: new_refresh_token,
+        token_type: "Bearer".to_string(),
+        expires_in: auth::jwt::ACCESS_TOKEN_EXPIRY_HOURS * 3600,
+    })
 }

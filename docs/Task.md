@@ -18,10 +18,11 @@
 
 - [X] Implement TOTP generation (`otpauth` crate)
 - [X] Generate QR codes for TOTP app setup
-- [ ] Implement TOTP token verification
-- [ ] Build JWT token creation, validation, refresh
-- [ ] Create auth middleware for protected routes
-- [ ] Register endpoints: `/api/auth/verify-totp`, `/api/auth/login`
+- [X] Implement TOTP token verification
+- [X] Build JWT token creation, validation, refresh
+- [X] Create auth middleware for protected routes
+- [X] Register endpoints: `/api/auth/verify-totp`, `/api/auth/login`
+Note: Both `/api/auth/verify-totp` and `/api/auth/login` are fully implemented in `rust-server/src/api/auth_routes.rs`. The code compiles successfully.
 
 ### Phase 3: Media Library (~1.5 weeks)
 **Goal**: Scan and index local media files
