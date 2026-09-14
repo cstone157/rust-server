@@ -300,11 +300,119 @@ impl MediaDatabase {
         rows.collect()
     }
 
-    /// Count total media items
-    pub fn count_media_items(&self) -> SqlResult<i64> {
+    /// Find a media item by file path
+    pub fn find_media_item_by_path(&self, file_path: &str) -> SqlResult<Option<MediaItem>> {
+        let row = self.conn.query_row(
+            "SELECT id, title, file_path, file_size, duration_secs, format, bitrate, \
+             sample_rate, channels, album, artist, genre, track_number, year, \
+             artwork_path, added_at, modified_at FROM media_items WHERE file_path = ?1",
+            [file_path],
+            |row| Self::row_to_media_item(row),
+        );
+        match row {
+            Ok(item) => Ok(Some(item)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Upsert a media item with an explicit ID (for scanner use)
+    pub fn upsert_media_item_with_id(
+        &self,
+        id: &str,
+        title: &str,
+        file_path: &str,
+        file_size: u64,
+        duration_secs: Option<i64>,
+        format: &str,
+        bitrate: Option<i32>,
+        sample_rate: Option<i32>,
+        channels: Option<i32>,
+        album: &Option<String>,
+        artist: &Option<String>,
+        genre: &Option<String>,
+        track_number: Option<i32>,
+        year: Option<i32>,
+        artwork_path: &Option<String>,
+        added_at: chrono::DateTime<chrono::Utc>,
+        modified_at: chrono::DateTime<chrono::Utc>,
+    ) -> SqlResult<()> {
+        self.conn.execute(
+            r#"INSERT INTO media_items (id, title, file_path, file_size, duration_secs, format,
+                              bitrate, sample_rate, channels, album, artist, genre,
+                              track_number, year, artwork_path, added_at, modified_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+               ON CONFLICT(id) DO UPDATE SET
+                   title = excluded.title,
+                   file_size = excluded.file_size,
+                   duration_secs = excluded.duration_secs,
+                   format = excluded.format,
+                   bitrate = excluded.bitrate,
+                   sample_rate = excluded.sample_rate,
+                   channels = excluded.channels,
+                   album = excluded.album,
+                   artist = excluded.artist,
+                   genre = excluded.genre,
+                   track_number = excluded.track_number,
+                   year = excluded.year,
+                   artwork_path = excluded.artwork_path,
+                   modified_at = excluded.modified_at"#,
+            params![
+                id,
+                title,
+                file_path,
+                file_size,
+                duration_secs,
+                format,
+                bitrate,
+                sample_rate,
+                channels,
+                album,
+                artist,
+                genre,
+                track_number,
+                year,
+                artwork_path,
+                added_at.to_rfc3339(),
+                modified_at.to_rfc3339(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Get all media item file paths from the database (for incremental update)
+    pub fn get_all_media_item_paths(&self) -> SqlResult<Vec<(String, String)>> {
+        let rows = self.conn.prepare(
+            "SELECT id, file_path FROM media_items"
+        )?.query_map([], |row| {
+            let id: String = row.get(0)?;
+            let file_path: String = row.get(1)?;
+            Ok((id, file_path))
+        })?;
+        rows.collect()
+    }
+
+    /// Delete a media item by file path (for incremental update)
+    pub fn delete_media_item_by_path(&self, file_path: &str) -> SqlResult<()> {
+        self.conn.execute(
+            "DELETE FROM media_items WHERE file_path = ?1",
+            params![file_path],
+        )?;
+        Ok(())
+    }
+
+    /// Count media items, optionally filtered by format
+    pub fn count_media_items(&self, format_filter: Option<&str>) -> SqlResult<i64> {
+        let sql = match format_filter {
+            Some(f) => format!(
+                "SELECT COUNT(*) FROM media_items WHERE format = ?1"
+            ),
+            None => "SELECT COUNT(*) FROM media_items".to_string(),
+        };
+
         self.conn.query_row(
-            "SELECT COUNT(*) FROM media_items",
-            [],
+            &sql,
+            params![format_filter],
             |row| row.get(0),
         )
     }

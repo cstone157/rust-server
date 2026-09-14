@@ -27,12 +27,12 @@ Note: Both `/api/auth/verify-totp` and `/api/auth/login` are fully implemented i
 ### Phase 3: Media Library (~1.5 weeks)
 **Goal**: Scan and index local media files
 
-- [ X] Implement directory scanner with recursive file discovery
-- [ ] Filter supported formats (mp3, flac, ogg, wav, m4a)
-- [ ] Extract metadata using `mediainfo` or format-specific parsers
-- [ ] Cache metadata in SQLite with incremental updates
-- [ ] Build media listing and search API endpoints
-- [ ] Implement media info endpoint by ID
+- [X] Implement directory scanner with recursive file discovery
+- [X] Filter supported formats (mp3, flac, ogg, wav, m4a)
+- [X] Extract metadata using `mediainfo` or format-specific parsers
+- [X] Cache metadata in SQLite with incremental updates
+- [X] Build media listing and search API endpoints
+- [X] Implement media info endpoint by ID
 
 ### Phase 4: Audio Playback Engine (~1.5 weeks)
 **Goal**: Play audio through host devices

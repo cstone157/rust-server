@@ -37,6 +37,22 @@ pub struct MediaItem {
     pub modified_at: DateTime<Utc>,
 }
 
+/// Raw metadata extracted from audio file tags and properties
+#[derive(Debug, Clone, Default)]
+pub struct MediaMetadata {
+    pub duration_secs: Option<i64>,
+    pub bitrate: Option<i32>,
+    pub sample_rate: Option<i32>,
+    pub channels: Option<i32>,
+    pub album: Option<String>,
+    pub artist: Option<String>,
+    pub title: Option<String>,
+    pub genre: Option<String>,
+    pub track_number: Option<i32>,
+    pub year: Option<i32>,
+    pub has_artwork: bool,
+}
+
 /// Playlist collection
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Playlist {

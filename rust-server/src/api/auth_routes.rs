@@ -7,20 +7,24 @@ use tracing::info;
 use crate::error::AppError;
 use crate::media::database::MediaDatabase;
 use crate::media::models::User;
-use crate::auth::{generate_totp_secret, verify_totp_token, generate_qr_code_svg};
+use crate::auth::{generate_totp_secret, verify_totp_token, generate_qr_code, verify_password};
+use crate::auth::jwt::{create_token_pair_from_refresh, validate_refresh_token, ACCESS_TOKEN_EXPIRY_HOURS};
 
-pub fn register_services(config: &mut web::ServiceConfig) {
+/// Register auth routes (preferred over register_services).
+pub fn init(config: &mut web::ServiceConfig) {
     config.service(
         web::scope("/auth")
-            .app_data(web::Data::<MediaDatabase>::new(
-                MediaDatabase::new("data/media-server.db").expect("Failed to open database"),
-            ))
             .route("/register", web::post().to(register))
             .route("/qrcode", web::get().to(get_qr_code))
             .route("/verify-totp", web::post().to(verify_totp))
             .route("/login", web::post().to(login))
             .route("/refresh", web::post().to(refresh_token)),
     );
+}
+
+/// Deprecated: use init() instead.
+pub fn register_services(config: &mut web::ServiceConfig) {
+    init(config);
 }
 
 // ---------------------------------------------------------------------------
