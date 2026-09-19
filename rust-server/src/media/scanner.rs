@@ -7,7 +7,7 @@
 //! - Integration with SQLite for caching incremental scan results
 
 use anyhow::{Context, Result};
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -71,7 +71,7 @@ impl DirectoryScanner {
     /// Scan all configured directories and index media files in the database
     ///
     /// Returns a `ScanResult` with summary statistics
-    pub fn scan_all(&self) -> Result<ScanResult> {
+    pub async fn scan_all(&self) -> Result<ScanResult> {
         info!(
             directories = ?self.scan_directories,
             "Starting media library scan"
@@ -93,7 +93,7 @@ impl DirectoryScanner {
                 continue;
             }
 
-            match self.scan_directory(directory, &mut result) {
+            match self.scan_directory(directory, &mut result).await {
                 Ok(_) => info!(directory = ?directory, "Directory scan completed"),
                 Err(e) => warn!(directory = ?directory, error = %e, "Failed to scan directory"),
             }
@@ -115,7 +115,7 @@ impl DirectoryScanner {
     }
 
     /// Scan a single directory recursively and process media files
-    fn scan_directory(
+    async fn scan_directory(
         &self,
         root_path: &Path,
         result: &mut ScanResult,
@@ -148,7 +148,7 @@ impl DirectoryScanner {
             result.media_items_discovered += 1;
 
             // Process this media file
-            match self.process_media_file(file_path, result) {
+            match self.process_media_file(file_path, result).await {
                 Ok(_) => {}
                 Err(e) => {
                     let failure = ScanFailure {
@@ -165,7 +165,7 @@ impl DirectoryScanner {
     }
 
     /// Process a single media file: extract metadata and cache in database
-    fn process_media_file(&self, file_path: &Path, result: &mut ScanResult) -> Result<()> {
+    async fn process_media_file(&self, file_path: &Path, result: &mut ScanResult) -> Result<()> {
         let metadata = fs::metadata(file_path)
             .await
             .with_context(|| format!("Failed to read metadata for {:?}", file_path))?;
@@ -338,7 +338,7 @@ impl DirectoryScanner {
     /// Convert SystemTime to DateTime<Utc> for database persistence
     fn system_time_to_datetime(time: SystemTime) -> chrono::DateTime<Utc> {
         time.duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| chrono::DateTime::<Utc>::from(d))
+            .map(|d| Utc.timestamp(d.as_secs() as i64, d.subsec_nanos()))
             .unwrap_or_else(|_| Utc::now())
     }
 }
@@ -413,7 +413,7 @@ mod tests {
 
         let scanner = DirectoryScanner::new(db, vec![temp_dir.path().to_path_buf()]);
 
-        let result = scanner.scan_all().unwrap();
+        let result = scanner.scan_all().await.unwrap();
 
         assert_eq!(result.media_items_discovered, 2);
         assert_eq!(result.items_added, 2);

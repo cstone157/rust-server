@@ -36,3 +36,6 @@ getrandom = "0.2"
 base32 = "0.5"
 bcrypt = "0.17"
 actix-web-httpauth = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

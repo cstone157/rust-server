@@ -1,6 +1,9 @@
 use rusqlite::{Connection, Result as SqlResult, params};
+use std::sync::Arc;
 use tracing::{info, warn, debug};
-use super::models::{User, MediaItem, Playlist, QueueItem, PlaybackState};
+use chrono::{DateTime, Utc as ChronoUtc};
+use uuid::Uuid;
+pub use super::models::{User, MediaItem, Playlist, QueueItem, PlaybackState};
 
 /// SQL schema for the database — all tables created in one migration
 const SCHEMA_SQL: &str = r#"
@@ -86,8 +89,9 @@ CREATE INDEX IF NOT EXISTS idx_playlists_owner ON playlists(owner_id);
 "#;
 
 /// Database connection wrapper
+#[derive(Clone)]
 pub struct MediaDatabase {
-    conn: Connection,
+    conn: Arc<Connection>,
 }
 
 impl MediaDatabase {
@@ -96,7 +100,7 @@ impl MediaDatabase {
         info!(db_path = path, "Opening database");
         let conn = Connection::open(path)?;
         Self::initialize(&conn)?;
-        Ok(Self { conn })
+        Ok(Self { conn: Arc::new(conn) })
     }
 
     /// Open an in-memory database (useful for tests)
@@ -104,7 +108,7 @@ impl MediaDatabase {
         info!("Opening in-memory database");
         let conn = Connection::open_in_memory()?;
         Self::initialize(&conn)?;
-        Ok(Self { conn })
+        Ok(Self { conn: Arc::new(conn) })
     }
 
     /// Run schema migrations
@@ -380,6 +384,35 @@ impl MediaDatabase {
         Ok(())
     }
 
+    /// Convenience wrapper: insert or update a media item with an explicit ID.
+    /// Delegates to `upsert_media_item_with_id`.
+    pub fn insert_media_item(
+        &self,
+        id: &str,
+        title: &str,
+        file_path: &str,
+        file_size: u64,
+        duration_secs: Option<i64>,
+        format: &str,
+        bitrate: Option<i32>,
+        sample_rate: Option<i32>,
+        channels: Option<i32>,
+        album: &Option<String>,
+        artist: &Option<String>,
+        genre: &Option<String>,
+        track_number: Option<i32>,
+        year: Option<i32>,
+        artwork_path: &Option<String>,
+        added_at: chrono::DateTime<chrono::Utc>,
+        modified_at: chrono::DateTime<chrono::Utc>,
+    ) -> SqlResult<()> {
+        self.upsert_media_item_with_id(
+            id, title, file_path, file_size, duration_secs, format,
+            bitrate, sample_rate, channels, album, artist, genre,
+            track_number, year, artwork_path, added_at, modified_at,
+        )
+    }
+
     /// Get all media item file paths from the database (for incremental update)
     pub fn get_all_media_item_paths(&self) -> SqlResult<Vec<(String, String)>> {
         let rows = self.conn.prepare(
@@ -538,23 +571,37 @@ impl MediaDatabase {
 // Row parsers
 // ---------------------------------------------------------------------------
 
+/// Helper: parse a row column as a Uuid, converting to rusqlite::Error on failure.
+fn parse_uuid_col(row: &rusqlite::Row, idx: usize) -> SqlResult<Uuid> {
+    let s: String = row.get(idx)?;
+    Uuid::parse_str(&s).map_err(|_| rusqlite::Error::QueryReturnedNoRows)
+}
+
+/// Helper: parse a row column as an RFC-3339 DateTime,
+/// converting to rusqlite::Error on failure.
+fn parse_datetime_col(row: &rusqlite::Row, idx: usize) -> SqlResult<DateTime<chrono::FixedOffset>> {
+    let s: String = row.get(idx)?;
+    DateTime::parse_from_rfc3339(&s)
+        .map_err(|_| rusqlite::Error::QueryReturnedNoRows)
+}
+
 impl MediaDatabase {
     fn row_to_user(row: &rusqlite::Row) -> SqlResult<User> {
         Ok(User {
-            id: Uuid::parse_str(row.get::<_, String>(0)?.as_str())?,
+            id: parse_uuid_col(row, 0)?,
             username: row.get(1)?,
             email: row.get(2)?,
             password_hash: row.get(3)?,
             totp_secret: row.get(4)?,
             totp_verified: row.get::<_, i64>(5)? == 1,
-            created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?)?.into(),
-            updated_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(7)?)?.into(),
+            created_at: parse_datetime_col(row, 6)?.into(),
+            updated_at: parse_datetime_col(row, 7)?.into(),
         })
     }
 
     fn row_to_media_item(row: &rusqlite::Row) -> SqlResult<MediaItem> {
         Ok(MediaItem {
-            id: Uuid::parse_str(row.get::<_, String>(0)?.as_str())?,
+            id: parse_uuid_col(row, 0)?,
             title: row.get(1)?,
             file_path: row.get(2)?,
             file_size: row.get(3)?,
@@ -569,19 +616,19 @@ impl MediaDatabase {
             track_number: row.get(12)?,
             year: row.get(13)?,
             artwork_path: row.get(14)?,
-            added_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(15)?)?.into(),
-            modified_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(16)?)?.into(),
+            added_at: parse_datetime_col(row, 15)?.into(),
+            modified_at: parse_datetime_col(row, 16)?.into(),
         })
     }
 
     fn row_to_queue_item(row: &rusqlite::Row) -> SqlResult<QueueItem> {
-        let id_str: String = row.get(0)?;
+        let media_id: String = row.get(1)?;
         Ok(QueueItem {
-            id: Uuid::parse_str(&id_str)?,
-            media_id: Uuid::parse_str(&row.get::<_, String>(1)?)?,
+            id: parse_uuid_col(row, 0)?,
+            media_id: Uuid::parse_str(&media_id).map_err(|_| rusqlite::Error::QueryReturnedNoRows)?,
             position: row.get(2)?,
             added_by: row.get::<_, Option<String>>(3)?.and_then(|s| Uuid::parse_str(&s).ok()),
-            added_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?)?.into(),
+            added_at: parse_datetime_col(row, 4)?.into(),
         })
     }
 }

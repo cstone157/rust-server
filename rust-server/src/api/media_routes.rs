@@ -92,7 +92,7 @@ pub fn register_services(config: &mut web::ServiceConfig) {
 
 /// List media items with optional pagination and format filter.
 /// GET /api/media?limit=20&offset=0&format=mp3
-async fn list_media(
+pub async fn list_media(
     db: web::Data<MediaDatabase>,
     query: web::Query<ListQuery>,
 ) -> Result<HttpResponse, AppError> {
@@ -123,7 +123,7 @@ async fn list_media(
 
 /// Search media items by title, album, or artist (case-insensitive partial match).
 /// GET /api/media/search?q=bohemian&limit=10
-async fn search_media(
+pub async fn search_media(
     _user: AuthUser,
     db: web::Data<MediaDatabase>,
     query: web::Query<SearchQuery>,
@@ -144,7 +144,7 @@ async fn search_media(
 
 /// Get full metadata for a single media item by ID.
 /// GET /api/media/{id}
-async fn get_media_info(
+pub async fn get_media_info(
     _user: AuthUser,
     db: web::Data<MediaDatabase>,
     path: web::Path<String>,

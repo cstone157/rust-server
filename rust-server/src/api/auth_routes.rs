@@ -7,7 +7,7 @@ use tracing::info;
 use crate::error::AppError;
 use crate::media::database::MediaDatabase;
 use crate::media::models::User;
-use crate::auth::{generate_totp_secret, verify_totp_token, generate_qr_code, verify_password};
+use crate::auth::{generate_totp_secret, verify_totp_token, generate_qr_code_svg, verify_password};
 use crate::auth::jwt::{create_token_pair_from_refresh, validate_refresh_token, ACCESS_TOKEN_EXPIRY_HOURS};
 
 /// Register auth routes (preferred over register_services).
@@ -65,7 +65,7 @@ pub struct VerifyTotpResponse {
 // POST /auth/register  —  generate TOTP secret + QR code SVG
 // ---------------------------------------------------------------------------
 
-async fn register(body: web::Json<RegisterRequest>, db: web::Data<MediaDatabase>) -> impl Responder {
+pub async fn register(body: web::Json<RegisterRequest>, db: web::Data<MediaDatabase>) -> impl Responder {
     let password_hash = body.password.clone();
     let user_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
@@ -109,7 +109,7 @@ async fn register(body: web::Json<RegisterRequest>, db: web::Data<MediaDatabase>
 // GET /auth/qrcode?secret=...&username=...  —  return QR code SVG
 // ---------------------------------------------------------------------------
 
-async fn get_qr_code(query: web::Query<std::collections::HashMap<String, String>>) -> impl Responder {
+pub async fn get_qr_code(query: web::Query<std::collections::HashMap<String, String>>) -> impl Responder {
     let secret = match query.get("secret") {
         Some(s) if !s.is_empty() => s.clone(),
         _ => return HttpResponse::BadRequest().json(serde_json::json!({
@@ -131,7 +131,7 @@ async fn get_qr_code(query: web::Query<std::collections::HashMap<String, String>
 // POST /auth/verify-totp  —  verify TOTP token & mark as verified
 // ---------------------------------------------------------------------------
 
-async fn verify_totp(body: web::Json<VerifyTotpRequest>, db: web::Data<MediaDatabase>) -> impl Responder {
+pub async fn verify_totp(body: web::Json<VerifyTotpRequest>, db: web::Data<MediaDatabase>) -> impl Responder {
     // Look up user by username
     let user = match db.find_user_by_username(&body.username) {
         Ok(Some(u)) => u,
@@ -173,7 +173,7 @@ async fn verify_totp(body: web::Json<VerifyTotpRequest>, db: web::Data<MediaData
             info!(username = %body.username, "TOTP verified successfully");
 
             // Issue JWT tokens immediately after successful verification
-            let (access_token, refresh_token) = match auth::create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
+            let (access_token, refresh_token) = match create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
                 Ok(tokens) => tokens,
                 Err(e) => {
                     tracing::error!(username = %body.username, error = %e, "Failed to create token pair after TOTP verification");
@@ -235,7 +235,7 @@ pub struct RefreshResponse {
 }
 
 /// Login endpoint — authenticate user with username/password (and optionally TOTP)
-async fn login(
+pub async fn login(
     db: web::Data<MediaDatabase>,
     body: web::Json<LoginRequest>,
 ) -> impl Responder {
@@ -258,7 +258,7 @@ async fn login(
     };
 
     // 2. Verify password
-    let password_valid = match auth::verify_password(&password, &user.password_hash) {
+    let password_valid = match verify_password(&password, &user.password_hash) {
         Ok(valid) => valid,
         Err(e) => {
             tracing::error!(username = %username, error = %e, "Password verification failed");
@@ -279,7 +279,7 @@ async fn login(
     let totp_verified = user.totp_verified;
 
     // 4. Create token pair
-    let (access_token, refresh_token) = match auth::create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
+    let (access_token, refresh_token) = match create_token_pair_from_refresh(&user.id.to_string(), &user.username) {
         Ok(tokens) => tokens,
         Err(e) => {
             tracing::error!(user_id = %user.id, error = %e, "Failed to create tokens on login");
@@ -293,19 +293,19 @@ async fn login(
         access_token,
         refresh_token,
         token_type: "Bearer".to_string(),
-        expires_in: auth::jwt::ACCESS_TOKEN_EXPIRY_HOURS * 3600,
+        expires_in: crate::auth::jwt::ACCESS_TOKEN_EXPIRY_HOURS * 3600,
         totp_verified,
     })
 }
 
 /// Refresh endpoint — validate refresh token and issue new token pair
-async fn refresh_token(
+pub async fn refresh_token(
     req: web::Json<RefreshRequest>,
 ) -> impl Responder {
     let RefreshRequest { refresh_token } = req.into_inner();
 
     // 1. Validate the refresh token (ensures it's a refresh token, not expired, etc.)
-    let claims = match auth::validate_refresh_token(&refresh_token) {
+    let claims = match validate_refresh_token(&refresh_token) {
         Ok(c) => c,
         Err(e) => {
             tracing::warn!(error = %e, "Invalid refresh token");
@@ -316,7 +316,7 @@ async fn refresh_token(
     };
 
     // 2. Create new token pair
-    let (access_token, new_refresh_token) = match auth::create_token_pair_from_refresh(&claims.sub, &claims.username) {
+    let (access_token, new_refresh_token) = match create_token_pair_from_refresh(&claims.sub, &claims.username) {
         Ok(tokens) => tokens,
         Err(e) => {
             tracing::error!(user_id = %claims.sub, error = %e, "Failed to create token pair on refresh");
@@ -330,6 +330,6 @@ async fn refresh_token(
         access_token,
         refresh_token: new_refresh_token,
         token_type: "Bearer".to_string(),
-        expires_in: auth::jwt::ACCESS_TOKEN_EXPIRY_HOURS * 3600,
+        expires_in: ACCESS_TOKEN_EXPIRY_HOURS * 3600,
     })
 }
